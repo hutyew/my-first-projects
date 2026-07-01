@@ -1,45 +1,43 @@
-from db.db import SessionLocal
-from db import models
-from db.crud import get_categories, get_books
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from app.api import categories, books
+from app.db.db import engine
+from app.db import models
 
-def main():
-    db = SessionLocal()
-    
-    try:
-        print("\n" + "="*55)
-        print("          📚 КАТАЛОГ КНИГ")
-        print("="*55 + "\n")
-        
-        categories = get_categories(db)
-        
-        for category in categories:
-            print(f"📂 {category.title.upper()}")
-            print("-" * 35)
-            
-            books = db.query(models.Book).filter(
-                models.Book.category_id == category.id
-            ).all()
-            
-            if books:
-                for book in books:
-                    print(f"   📖 {book.title}")
-                    print(f"      Описание: {book.description or 'Нет описания'}")
-                    print(f"      💰 Цена: {book.price:.2f} руб.")
-                    print()
-            else:
-                print("   ❗ Книг в этой категории пока нет\n")
-            
-            print("-" * 35 + "\n")
-        
-        print("="*55)
-        print(f"📊 Всего категорий: {len(categories)}")
-        print(f"📊 Всего книг: {len(get_books(db))}")
-        print("="*55)
-        
-    except Exception as e:
-        print(f"❌ Ошибка при чтении данных: {e}")
-    finally:
-        db.close()
+# Создание таблиц (если их нет)
+models.Base.metadata.create_all(bind=engine)
 
-if __name__ == "__main__":
-    main()
+# Создание приложения FastAPI
+app = FastAPI(
+    title="Book API",
+    description="API для управления каталогом книг",
+    version="1.0.0"
+)
+
+# Настройка CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Подключение роутеров
+app.include_router(categories.router)
+app.include_router(books.router)
+
+# Health check
+@app.get("/health", tags=["Health"])
+def health_check():
+    """Проверка работоспособности API"""
+    return {"status": "ok", "message": "API is running"}
+
+@app.get("/", tags=["Root"])
+def root():
+    """Корневой эндпоинт"""
+    return {
+        "message": "Welcome to Book API",
+        "docs": "/docs",
+        "health": "/health"
+    }
